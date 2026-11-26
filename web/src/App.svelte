@@ -1,4 +1,5 @@
 <script>
+  import { tr, locale, changeLanguage } from "./lib/i18n.svelte.js";
   import { onMount } from 'svelte';
   import { api, loadSession } from './lib/api.js';
   import { store, decidedBytes, decisionKind } from './lib/store.svelte.js';
@@ -10,12 +11,15 @@
   import PlayerBar from './views/PlayerBar.svelte';
   import { player } from './lib/player.svelte.js';
   import { openCompare, closeCompare } from './lib/router.svelte.js';
+  import GlobalTracks from './views/GlobalTracks.svelte';
   import History from './views/History.svelte';
   import ApplyDialog from './views/ApplyDialog.svelte';
   import ThemeToggle from './views/ThemeToggle.svelte';
   import Library from './views/Library.svelte';
   import ScanControl from './views/ScanControl.svelte';
   import { watchScans } from './lib/scan.svelte.js';
+
+  $effect(() => { document.documentElement.lang = locale.language; });
 
   let loading = $state(true);
   let applying = $state(false);
@@ -54,6 +58,7 @@
   const nav = [
     ['overview', 'Overview'],
     ['review', 'Review'],
+    ['tracks', 'Global Tracks'],
     ['library', 'Library'],
     ['history', 'History'],
   ];
@@ -61,7 +66,7 @@
 
 <div class="shell">
   <header class="top">
-    <a class="brand" href="#/overview" aria-label="musicdedup overview">
+    <a class="brand" href="#/overview" aria-label={tr("musicdedup overview")}>
       <svg viewBox="0 0 32 32" aria-hidden="true">
         <circle cx="12" cy="16" r="7" />
         <circle cx="20" cy="16" r="7" class="second" />
@@ -70,23 +75,24 @@
     </a>
     <nav>
       {#each nav as [view, label]}
-        <a href={`#/${view}`} class:active={route.view === view}>{label}</a>
+        <a href={`#/${view}`} class:active={route.view === view}>{tr(label)}</a>
       {/each}
     </nav>
     <div class="right">
       {#if store.plan || store.scan.state === 'running'}<ScanControl />{/if}
-      {#if store.plan}
-        <div class="tally" title="Groups you've decided on">
-          <span class="eyebrow">decided</span>
+      {#if store.plan && route.view !== 'tracks'}
+        <div class="tally" title={tr("Groups you've decided on")}>
+          <span class="eyebrow">{tr("decided")}</span>
           <span class="mono">{decided}/{store.plan.groups.length}</span>
-          {#if store.saving}<span class="dot" aria-label="saving"></span>{/if}
+          {#if store.saving}<span class="dot" aria-label={tr("saving")}></span>{/if}
         </div>
         <button class="btn primary" disabled={!actionable && !withinCount} onclick={() => (applying = true)}>
-          Apply
+          {tr("Apply")}
           <span class="mono">{actionable + withinCount}</span>
           <span class="sub mono">{bytes(decidedBytes(store.plan))}</span>
         </button>
       {/if}
+      <button class="btn" aria-label="English / 简体中文" onclick={() => changeLanguage(locale.language === 'en' ? 'zh-CN' : 'en')}>{locale.language === 'en' ? '简体中文' : 'English'}</button>
       <ThemeToggle />
     </div>
   </header>
@@ -94,20 +100,22 @@
   {#if store.error}
     <div class="error" role="alert">
       <span>{store.error}</span>
-      <button class="btn" onclick={() => (store.error = '')}>Dismiss</button>
+      <button class="btn" onclick={() => (store.error = '')}>{tr("Dismiss")}</button>
     </div>
   {/if}
 
   <main>
     {#if loading}
-      <div class="loading"><span class="eyebrow">loading the plan…</span></div>
+      <div class="loading"><span class="eyebrow">{tr("loading the plan…")}</span></div>
+    {:else if route.view === 'tracks'}
+      {#key store.plan?.plan_id}<GlobalTracks />{/key}
     {:else if !store.plan && store.session}
       <section class="first rise">
-        <span class="eyebrow">no plan yet</span>
-        <h1>{store.scan.state === 'running' ? 'Scanning your music…' : 'Scan your music to begin'}</h1>
+        <span class="eyebrow">{tr("no plan yet")}</span>
+        <h1>{store.scan.state === 'running' ? tr("Scanning your music\u2026") : tr("Scan your music to begin")}</h1>
         <p>{store.session.can_scan
-          ? `The first scan fingerprints every track in ${store.session.library.join(', ')}. That takes a while, but later scans only look at what has changed.`
-          : 'Run musicdedup scan, or start the dashboard with --library so it can scan for you.'}</p>
+          ? tr('The first scan fingerprints every track in {0}. Later scans reuse unchanged files.', store.session.library.join(', '))
+          : tr("Run musicdedup scan, or start the dashboard with --library so it can scan for you.")}</p>
         <ScanControl big />
       </section>
     {:else if store.plan}
@@ -127,7 +135,7 @@
     {#if store.session}
       <span class="mono">v{store.session.version}</span>
       <span>·</span>
-      <span>{store.session.user ? `signed in as ${store.session.user}` : 'LAN access, no login'}</span>
+      <span>{store.session.user ? tr('signed in as {0}', store.session.user) : tr("LAN access, no login")}</span>
       <span>·</span>
       <span class="mono path" title={store.session.plan_path}>{store.session.plan_path.split('/').pop()}</span>
     {/if}
@@ -137,7 +145,7 @@
 {#if store.plan && route.query.a && route.query.b}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="sheet-backdrop" onclick={closeCompare}></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label="Track comparison">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={tr("Track comparison")}>
     {#key `${route.query.a}|${route.query.b}`}
       <Compare a={route.query.a} b={route.query.b} onclose={closeCompare} />
     {/key}
@@ -160,7 +168,7 @@
     box-shadow: 0 40px 100px -30px rgba(0,0,0,.8); animation: rise .3s var(--ease) both;
   }
   @keyframes fade { from { opacity: 0; } }
-  .shell { min-height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; }
+  .shell { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
 
   .top {
     position: sticky; top: 0; z-index: 10;

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { api } from '../lib/api.js';
   import { route, setQuery } from '../lib/router.svelte.js';
   import { store, decide, decisionOf, decisionKind } from '../lib/store.svelte.js';
@@ -46,24 +47,24 @@
 </script>
 
 {#snippet decisionButtons()}
-      {#if onstep}<button class="btn step" onclick={() => onstep(-1)} aria-label="Previous group">‹</button>{/if}
+      {#if onstep}<button class="btn step" onclick={() => onstep(-1)} aria-label={tr("Previous group")}>‹</button>{/if}
       {#if kind !== 'undecided'}
         <span class={`verdict ${kind}`}>
-          {kind === 'accept' ? 'Accepted' : kind === 'skip' ? 'Skipped' : 'New keeper chosen'}
+          {kind === 'accept' ? tr("Accepted") : kind === 'skip' ? tr('Skipped') : tr("New keeper chosen")}
         </span>
-        <button class="btn" onclick={() => decide(group.id, null)}>Undo <kbd>U</kbd></button>
+        <button class="btn" onclick={() => decide(group.id, null)}>{tr("Undo")} <kbd>U</kbd></button>
       {/if}
-      <button class="btn" onclick={() => onchoose('skip')}>Keep all <kbd>S</kbd></button>
-      <button class="btn primary" onclick={() => onchoose('accept')}>Accept <kbd>A</kbd></button>
-      {#if onstep}<button class="btn step" onclick={() => onstep(1)} aria-label="Next group">›</button>{/if}
+      <button class="btn" onclick={() => onchoose('skip')}>{tr("Keep all")} <kbd>S</kbd></button>
+      <button class="btn primary" onclick={() => onchoose('accept')}>{tr("Accept")} <kbd>A</kbd></button>
+      {#if onstep}<button class="btn step" onclick={() => onstep(1)} aria-label={tr("Next group")}>›</button>{/if}
 {/snippet}
 
 <article class="group rise">
   <header class="head">
     <div>
-      <span class="eyebrow">group {group.id} · {members.length} copies · {bytes(group.bytes)} reclaimable</span>
+      <span class="eyebrow">{tr("group {0} · {1} copies · {2} reclaimable", group.id, members.length, bytes(group.bytes))}</span>
       <h1>{artistAlbum(rel(group.keep, plan.roots)).album}</h1>
-      <p class="sub">{artistAlbum(rel(group.keep, plan.roots)).artist || 'Unknown artist'}</p>
+      <p class="sub">{artistAlbum(rel(group.keep, plan.roots)).artist || tr("Unknown artist")}</p>
     </div>
     <div class="actions desk-actions">{@render decisionButtons()}</div>
   </header>
@@ -79,31 +80,31 @@
       {@const isKeeper = m.folder === keeper}
       {@const aa = artistAlbum(rel(m.folder, plan.roots))}
       <div class="card panel" class:keeper={isKeeper} class:selected={m.folder === selected && !isKeeper}>
-        <span class="stamp">{isKeeper ? 'keep' : 'remove'}</span>
+        <span class="stamp">{tr(isKeeper ? 'keep' : 'remove')}</span>
         <div class="top">
           <Cover folder={m.folder} size={72} title={aa.album} />
           <div class="info">
             <span class="path" title={m.folder}>{rel(m.folder, plan.roots)}</span>
             {#if s}
               <span class="line"><Quality track={s.best} /> <span class="mono dim">{s.formats}</span></span>
-              <span class="line mono dim">{s.tracks} tracks · {bytes(s.size)} · {s.release}</span>
+              <span class="line mono dim">{tr("{0} tracks · {1} · {2}", s.tracks, bytes(s.size), s.release)}</span>
             {/if}
           </div>
         </div>
         <div class="foot">
           {#if m.kind === 'contained'}
-            <span class="note">tracks all in the kept copy</span>
+            <span class="note">{tr("tracks all in the kept copy")}</span>
           {:else if m.kind === 'original'}
-            <span class="note">{isKeeper ? 'best copy found' : 'original choice'}</span>
+            <span class="note">{isKeeper ? tr("best copy found") : tr("original choice")}</span>
           {:else}
-            <span class="note">same album</span>
+            <span class="note">{tr("same album")}</span>
           {/if}
           {#if !isKeeper}
             {#if m.folder !== group.keep}
-              <button class="btn tiny" onclick={() => setQuery({ copy: m.folder })}>Show tracks</button>
+              <button class="btn tiny" onclick={() => setQuery({ copy: m.folder })}>{tr("Show tracks")}</button>
             {/if}
             {#if m.kind !== 'contained'}
-              <button class="btn tiny keep" onclick={() => decide(group.id, { keep: m.folder })}>Keep this instead</button>
+              <button class="btn tiny keep" onclick={() => decide(group.id, { keep: m.folder })}>{tr("Keep this instead")}</button>
             {/if}
           {/if}
         </div>
@@ -114,7 +115,7 @@
   {#if detail && selected}
     <PatchBay {detail} keep={group.keep} other={selected} roots={plan.roots} />
   {:else if !detail}
-    <div class="panel loading"><span class="eyebrow">loading tracks…</span></div>
+    <div class="panel loading"><span class="eyebrow">{tr("loading tracks…")}</span></div>
   {/if}
 </article>
 

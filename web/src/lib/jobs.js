@@ -1,3 +1,4 @@
+import { tr } from './i18n.svelte.js';
 import { api } from './api.js';
 
 /** Polls a server job until it finishes; returns the finished job. */
@@ -11,6 +12,6 @@ export async function waitForJob(id, onUpdate = () => {}) {
 }
 
 export function describeCounts(counts = {}) {
-  const parts = Object.entries(counts).map(([k, v]) => `${v} ${k}`);
-  return parts.length ? parts.join(', ') : 'nothing done';
+  const parts = Object.entries(counts).map(([k, v]) => `${v} ${tr(k)}`);
+  return parts.length ? parts.join(', ') : tr('nothing done');
 }

@@ -228,6 +228,7 @@ def scan(roots: list[str], cache: Cache, *, workers: int | None = None,
             t.duration, t.fingerprint, t.info, t.error = (
                 cached.duration, cached.fingerprint, cached.info, cached.error)
             stats['from cache'] += 1
+            stats['valid cache hits'] += int(t.usable)
             if new_since is not None and cached.scanned_at > new_since:
                 t.status = 'new'
                 stats['new files'] += 1

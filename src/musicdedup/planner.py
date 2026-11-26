@@ -332,10 +332,10 @@ class _Planner:
         out.sort(key=lambda x: (-x['shared_tracks'], x['folders']))
         return out
 
-    def folder_details(self) -> dict[str, dict]:
+    def folder_details(self, include_matches: bool = False) -> dict[str, dict]:
         """Track lists and formats for every folder the plan mentions, so a viewer
         (e.g. the dashboard) can show the plan without rescanning."""
-        paths: set[str] = set()
+        paths = {t.folder for t in self.m.same} if include_matches else set()
         for g in self.groups:
             paths.add(g['keep'])
             paths.update(r['folder'] for r in g['remove'])
@@ -362,7 +362,7 @@ class _Planner:
                 'tracks': [{
                     **_ref(t), 'duration': round(t.duration, 2), 'error': t.error,
                     'quality': t.info.describe() if t.info else 'unknown',
-                    **({k: getattr(t.info, k) for k in ('lossless', 'bits', 'sample_rate', 'bitrate',
+                    **({k: getattr(t.info, k) for k in ('lossless', 'bits', 'sample_rate', 'bitrate', 'channels',
                                                         'artist', 'album', 'title', 'track', 'disc', 'damaged')}
                        if t.info else {}),
                 } for t in tracks],
@@ -441,7 +441,8 @@ def _new_music(scan: ScanResult) -> dict:
     }
 
 
-def build_plan(scan: ScanResult, matches: Matches, options: Options | None = None) -> dict:
+def build_plan(scan: ScanResult, matches: Matches, options: Options | None = None, *,
+               global_tracks: bool = False) -> dict:
     options = options or Options()
     p = _Planner(scan, matches, options)
     p.plan_within_folders()
@@ -508,7 +509,7 @@ def build_plan(scan: ScanResult, matches: Matches, options: Options | None = Non
         'shared_tracks': p.overlaps(),
         'unreadable': unreadable,
         'damaged': damaged,
-        'folders': p.folder_details(),
+        'folders': p.folder_details(global_tracks),
         'library': _library_stats(scan),
         'new_music': _new_music(scan),
     }

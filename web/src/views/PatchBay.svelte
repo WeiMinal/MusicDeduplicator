@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   // Two track lists with "patch cables" joining each track to its same-audio copy.
   // Reordered tracks visibly cross; unmatched tracks have no cable.
   import { openCompare } from '../lib/router.svelte.js';
@@ -43,9 +44,9 @@
 
 <section class="bay panel">
   <header>
-    <div class="col-head keep"><span class="eyebrow">kept</span><span class="name" title={keep}>{rel(keep, roots)}</span></div>
-    <div class="gutter-head eyebrow">{cables.length} matched</div>
-    <div class="col-head"><span class="eyebrow">this copy</span><span class="name" title={other}>{rel(other, roots)}</span></div>
+    <div class="col-head keep"><span class="eyebrow">{tr("kept")}</span><span class="name" title={keep}>{rel(keep, roots)}</span></div>
+    <div class="gutter-head eyebrow">{tr("{0} matched", cables.length)}</div>
+    <div class="col-head"><span class="eyebrow">{tr("this copy")}</span><span class="name" title={other}>{rel(other, roots)}</span></div>
   </header>
 
   <div class="body" style:height={`${height}px`}>
@@ -77,14 +78,14 @@
           {#if c}
 <button class="row" onmouseenter={() => (hover = c)} onmouseleave={() => (hover = null)}
               onfocus={() => (hover = c)} onblur={() => (hover = null)} onclick={() => open(c)}
-              title="Compare these two tracks">
+              title={tr("Compare these two tracks")}>
               <span class="no mono">{t.track || '·'}</span>
               <span class="title">{title(t)}</span>
               <span class="dur mono">{time(t.duration)}</span>
               <Quality track={t} />
             </button>
             <button class="listen" class:on={isPlaying(c)} onclick={() => listen(c)}
-              aria-label={isPlaying(c) ? 'Pause' : `Play ${title(t)} and its kept copy`}>{isPlaying(c) ? '❚❚' : '▶'}</button>
+              aria-label={isPlaying(c) ? tr("Pause") : tr("Play {0} and its kept copy", title(t))}>{isPlaying(c) ? '❚❚' : '▶'}</button>
           {:else}
             <span class="no mono">{t.track || '·'}</span>
             <span class="title">{title(t)}</span>
@@ -112,20 +113,20 @@
           <Quality track={t} />
           {#if c}
             <button class="listen" class:on={isPlaying(c)} onclick={() => listen(c)}
-              aria-label={isPlaying(c) ? 'Pause' : `Play ${title(t)} and its kept copy`}>{isPlaying(c) ? '❚❚' : '▶'}</button>
+              aria-label={isPlaying(c) ? tr("Pause") : tr("Play {0} and its kept copy", title(t))}>{isPlaying(c) ? '❚❚' : '▶'}</button>
           {/if}
         </div>
         <div class="pair-keep">
-          {#if k}<span>kept: {k.track ? `${k.track}. ` : ''}{title(k)}</span> <Quality track={k} />
-          {:else}<span>no match in the kept copy</span>{/if}
+          {#if k}<span>{tr("kept: {0}{1}", k.track ? `${k.track}. ` : '', title(k))}</span> <Quality track={k} />
+          {:else}<span>{tr("no match in the kept copy")}</span>{/if}
         </div>
       </li>
     {/each}
   </ol>
 
   <p class="hint">
-    <span class="desk">▶ plays a track with its kept copy (switch with <kbd>1</kbd>/<kbd>2</kbd>). Click a track name for the full comparison with waveforms.</span>
-    <span class="touch">▶ plays a track with its kept copy. Tap a track name for the full comparison with waveforms.</span>
+    <span class="desk">{tr("▶ plays a track with its kept copy (switch with")} <kbd>1</kbd>/<kbd>2</kbd>{tr("). Click a track name for the full comparison with waveforms.")}</span>
+    <span class="touch">{tr("▶ plays a track with its kept copy. Tap a track name for the full comparison with waveforms.")}</span>
   </p>
 </section>
 

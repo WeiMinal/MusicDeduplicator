@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { store, decidedBytes, decisionKind, toggleWithin } from '../lib/store.svelte.js';
   import { go, openCompare } from '../lib/router.svelte.js';
   import { bytes, rel, base } from '../lib/format.js';
@@ -23,26 +24,25 @@
 
 <section class="hero rise">
   <div class="intro">
-    <span class="eyebrow">plan from {new Date(plan.created.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')).toLocaleString()}</span>
+    <span class="eyebrow">{tr("plan from {0}", new Date(plan.created.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')).toLocaleString())}</span>
     <h1>
-      {s.audio_files.toLocaleString()} tracks,
+      {tr("{0} tracks,", s.audio_files.toLocaleString())}
       <em>{bytes(s.audio_bytes)}</em>
     </h1>
     <p class="lede">
-      {s.duplicate_folders.toLocaleString()} folders hold copies of music you already have elsewhere.
-      Reviewing them frees up to <strong class="mono">{bytes(planned)}</strong>.
+      {tr("{0} folders hold copies of music you already have elsewhere. Reviewing them frees up to", s.duplicate_folders.toLocaleString())} <strong class="mono">{bytes(planned)}</strong>.
     </p>
     <div class="cta">
       <button class="btn primary" onclick={() => go('review')}>
-        {undecided ? `Review ${undecided} group${undecided === 1 ? '' : 's'}` : 'Revisit decisions'}
+        {undecided ? tr("Review {0} group{1}", undecided, undecided === 1 ? '' : 's') : tr("Revisit decisions")}
       </button>
-      <span class="eyebrow">{plan.groups.length - undecided} decided · {bytes(decided)} selected</span>
+      <span class="eyebrow">{tr("{0} decided · {1} selected", plan.groups.length - undecided, bytes(decided))}</span>
     </div>
   </div>
 
-  <div class="meter panel" aria-label={`Reclaimable: ${bytes(planned)}, of which ${bytes(decided)} selected`}>
+  <div class="meter panel" aria-label={tr("Reclaimable: {0}, of which {1} selected", bytes(planned), bytes(decided))}>
     <div class="meter-head">
-      <span class="eyebrow">reclaimable</span>
+      <span class="eyebrow">{tr("reclaimable")}</span>
       <span class="meter-total mono">{bytes(planned)}</span>
     </div>
     <!-- Every segment is a share of the reclaimable space: soft amber until you accept
@@ -53,26 +53,26 @@
       {/each}
     </div>
     <div class="vu-legend mono">
-      <span><i class="sw lit"></i>{bytes(decided)} selected</span>
-      <span>{s.audio_bytes ? `${((planned / s.audio_bytes) * 100).toFixed(1)}% of your library` : ''}</span>
+      <span><i class="sw lit"></i>{tr("{0} selected", bytes(decided))}</span>
+      <span>{s.audio_bytes ? tr("{0}% of your library", ((planned / s.audio_bytes) * 100).toFixed(1)) : ''}</span>
     </div>
   </div>
 </section>
 
 <section class="grid">
   <article class="panel card wide rise" style:animation-delay="60ms">
-    <header><h2>Quality</h2><span class="eyebrow">by track</span></header>
-    <div class="spectrum" role="img" aria-label="Share of tracks by quality">
+    <header><h2>{tr("Quality")}</h2><span class="eyebrow">{tr("by track")}</span></header>
+    <div class="spectrum" role="img" aria-label={tr("Share of tracks by quality")}>
       {#each tiers as [key, label, colour]}
         {#if s.quality?.[key]}
-          <span style:flex={s.quality[key]} style:background={colour} title={`${label}: ${s.quality[key]}`}></span>
+          <span style:flex={s.quality[key]} style:background={colour} title={`${tr(label)}: ${s.quality[key]}`}></span>
         {/if}
       {/each}
     </div>
     <ul class="legend">
       {#each tiers as [key, label, colour]}
         {#if s.quality?.[key]}
-          <li><i style:background={colour}></i>{label}
+          <li><i style:background={colour}></i>{tr(label)}
             <span class="mono">{s.quality[key].toLocaleString()} · {Math.round((s.quality[key] / qualityTotal) * 100)}%</span></li>
         {/if}
       {/each}
@@ -86,25 +86,25 @@
 
   {#if plan.new_music && !plan.new_music.first_scan}
     <article class="panel card wide rise new" style:animation-delay="90ms">
-      <header><h2>New since the last scan</h2>
-        <span class="eyebrow">{plan.new_music.new_tracks} new · {plan.new_music.changed_tracks} changed</span></header>
+      <header><h2>{tr("New since the last scan")}</h2>
+        <span class="eyebrow">{tr("{0} new · {1} changed", plan.new_music.new_tracks, plan.new_music.changed_tracks)}</span></header>
       {#if plan.new_music.folders.length}
-        <p class="muted">{plan.new_music.folders.length} album folder{plan.new_music.folders.length === 1 ? '' : 's'} with new or changed tracks.
-          <button class="link inline" onclick={() => go('library')}>See them in Library →</button></p>
+        <p class="muted">{tr("{0} album folder{1} with new or changed tracks.", plan.new_music.folders.length, plan.new_music.folders.length === 1 ? '' : 's')}
+          <button class="link inline" onclick={() => go('library')}>{tr("See them in Library →")}</button></p>
       {:else}
-        <p class="muted">Nothing new since the previous scan.</p>
+        <p class="muted">{tr("Nothing new since the previous scan.")}</p>
       {/if}
     </article>
   {/if}
 
   <article class="panel card rise" style:animation-delay="120ms">
-    <header><h2>Kept intact</h2><span class="eyebrow">never touched</span></header>
-    <p class="muted">Releases that share audio but are distinct, so nothing in them is removed.</p>
+    <header><h2>{tr("Kept intact")}</h2><span class="eyebrow">{tr("never touched")}</span></header>
+    <p class="muted">{tr("Releases that share audio but are distinct, so nothing in them is removed.")}</p>
     <dl>
-      <div><dt>Smaller editions inside a bigger one</dt><dd class="mono">{plan.smaller_editions_kept.length}</dd></div>
-      <div><dt>Discs of a multi-disc set</dt><dd class="mono">{plan.discs_kept?.length ?? 0}</dd></div>
-      <div><dt>Tracks a release repeats on purpose</dt><dd class="mono">{plan.repeated_in_release.length}</dd></div>
-      <div><dt>Copies blocked by unreadable files</dt><dd class="mono">{plan.blocked.length}</dd></div>
+      <div><dt>{tr("Smaller editions inside a bigger one")}</dt><dd class="mono">{plan.smaller_editions_kept.length}</dd></div>
+      <div><dt>{tr("Discs of a multi-disc set")}</dt><dd class="mono">{plan.discs_kept?.length ?? 0}</dd></div>
+      <div><dt>{tr("Tracks a release repeats on purpose")}</dt><dd class="mono">{plan.repeated_in_release.length}</dd></div>
+      <div><dt>{tr("Copies blocked by unreadable files")}</dt><dd class="mono">{plan.blocked.length}</dd></div>
     </dl>
     {#if plan.smaller_editions_kept.length}
       <ul class="list">
@@ -116,8 +116,8 @@
   </article>
 
   <article class="panel card rise" style:animation-delay="180ms">
-    <header><h2>Similar versions</h2><span class="eyebrow">{plan.edited_versions.length}</span></header>
-    <p class="muted">Same recording, different somewhere: explicit and clean edits, remasters, alternate mixes. Never treated as duplicates; compare and listen to see where.</p>
+    <header><h2>{tr("Similar versions")}</h2><span class="eyebrow">{plan.edited_versions.length}</span></header>
+    <p class="muted">{tr("Same recording, different somewhere: explicit and clean edits, remasters, alternate mixes. Never treated as duplicates; compare and listen to see where.")}</p>
     <ul class="list">
       {#each plan.edited_versions.slice(0, 8) as v}
         <li>
@@ -127,30 +127,29 @@
           <span class="tag mono">@{v.differs_at}</span>
         </li>
       {:else}
-        <li class="muted">None found.</li>
+        <li class="muted">{tr("None found.")}</li>
       {/each}
     </ul>
   </article>
 
   <article class="panel card rise" style:animation-delay="240ms">
-    <header><h2>Couldn't read</h2><span class="eyebrow">{plan.unreadable.length} files</span></header>
-    <p class="muted">Possibly corrupt. A folder containing any of these is never removed.
-      {#if plan.damaged?.length}<br />Another <strong>{plan.damaged.length.toLocaleString()}</strong> are damaged but playable
-        (a glitch somewhere, marked ⚠). Where there's a copy, the clean one is kept.{/if}</p>
+    <header><h2>{tr("Couldn't read")}</h2><span class="eyebrow">{tr("{0} files", plan.unreadable.length)}</span></header>
+    <p class="muted">{tr("Possibly corrupt. A folder containing any of these is never removed.")}
+      {#if plan.damaged?.length}<br />{tr("Another")} <strong>{plan.damaged.length.toLocaleString()}</strong> {tr("are damaged but playable (a glitch somewhere, marked ⚠). Where there's a copy, the clean one is kept.")}{/if}</p>
     <ul class="list">
       {#each plan.unreadable.slice(0, 8) as u}
         <li title={u.error}><span class="clip">{r(u.path)}</span></li>
       {:else}
-        <li class="muted">Every file was readable.</li>
+        <li class="muted">{tr("Every file was readable.")}</li>
       {/each}
     </ul>
-    {#if plan.unreadable.length > 8}<p class="muted more">…and {plan.unreadable.length - 8} more in the plan file.</p>{/if}
+    {#if plan.unreadable.length > 8}<p class="muted more">{tr("…and {0} more in the plan file.", plan.unreadable.length - 8)}</p>{/if}
   </article>
 
   <article class="panel card rise" style:animation-delay="300ms">
-    <header><h2>Copies inside a folder</h2><span class="eyebrow">{within.length}</span></header>
+    <header><h2>{tr("Copies inside a folder")}</h2><span class="eyebrow">{within.length}</span></header>
     <p class="muted">
-      {canActOnWithin ? 'Tick the extra copies you want removed.' : 'Reported only. Rescan with --within-folders to act on these.'}
+      {canActOnWithin ? tr("Tick the extra copies you want removed.") : tr("Reported only. Rescan with --within-folders to act on these.")}
     </p>
     <ul class="list">
       {#each within.slice(0, 10) as w}
@@ -158,20 +157,20 @@
           {#if canActOnWithin}
             <input type="checkbox" checked={store.decisions.within.includes(w.remove.path)}
               onchange={(e) => toggleWithin(w.remove.path, e.currentTarget.checked)}
-              aria-label={`Remove ${base(w.remove.path)}`} />
+              aria-label={tr("Remove {0}", base(w.remove.path))} />
           {/if}
           <span class="clip" title={r(w.remove.path)}>{base(w.remove.path)}</span>
           <span class="tag">= {base(w.keep.path)}</span>
         </li>
       {:else}
-        <li class="muted">None found.</li>
+        <li class="muted">{tr("None found.")}</li>
       {/each}
     </ul>
   </article>
 
   <article class="panel card rise" style:animation-delay="360ms">
-    <header><h2>Shared tracks</h2><span class="eyebrow">{plan.shared_tracks.length} pairs</span></header>
-    <p class="muted">Folders that overlap but are both kept: compilations, deluxe editions, partial copies.</p>
+    <header><h2>{tr("Shared tracks")}</h2><span class="eyebrow">{tr("{0} pairs", plan.shared_tracks.length)}</span></header>
+    <p class="muted">{tr("Folders that overlap but are both kept: compilations, deluxe editions, partial copies.")}</p>
     <ul class="list">
       {#each plan.shared_tracks.slice(0, 6) as x}
         <li><span class="clip">{r(x.folders[0])}</span><span class="tag mono">{x.shared_tracks}/{x.tracks[0]}</span></li>

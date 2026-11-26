@@ -21,8 +21,8 @@ async function poll() {
   timer = setTimeout(poll, store.scan.state === 'running' ? 1500 : 15000);
 }
 
-export async function startScan() {
-  store.scan = await api.startScan();
+export async function startScan(globalTracks = false) {
+  store.scan = await api.startScan(globalTracks === true);
   poll();
 }
 

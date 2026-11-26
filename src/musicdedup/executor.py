@@ -9,19 +9,24 @@ written to a journal as it happens, so an interrupted run can still be undone.
 
 from __future__ import annotations
 
+import ctypes
 import errno
 import json
 import logging
 import os
 import shutil
 import stat
+import sys
 import time
+import uuid
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .audio import is_audio
+from .fingerprint import Comparison
 from .planner import PLAN_FORMAT, PLAN_VERSION
-from .state import Busy, apply_lock, record_history
+from .state import Busy, apply_lock, generation, invalidate_plans, record_history
 
 log = logging.getLogger(__name__)
 
@@ -121,7 +126,23 @@ def _unique_destination(dst: str) -> str:
     return f"{stem} ({n}){ext}"
 
 
-def move_file(src: str, dst: str) -> None:
+def _exclusive_rename(src: str, dst: str) -> None:
+    if os.name == 'nt':
+        os.rename(src, dst)  # Windows rejects an existing destination.
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin':
+        status = libc.renamex_np(os.fsencode(src), os.fsencode(dst), 4)  # RENAME_EXCL
+    elif hasattr(libc, 'renameat2'):
+        status = libc.renameat2(-100, os.fsencode(src), -100, os.fsencode(dst), 1)  # RENAME_NOREPLACE
+    else:
+        raise OSError(errno.ENOTSUP, 'exclusive rename unavailable')
+    if status:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), dst)
+
+
+def move_file(src: str, dst: str, *, exclusive: bool = False) -> None:
     """Moves src to dst without ever replacing an existing dst.
 
     On one filesystem it is a rename, after checking dst doesn't exist. (A rename,
@@ -133,7 +154,10 @@ def move_file(src: str, dst: str) -> None:
     if os.lstat(src).st_dev == os.stat(parent).st_dev:
         if os.path.lexists(dst):
             raise FileExistsError(errno.EEXIST, 'destination exists', dst)
-        os.rename(src, dst)
+        if exclusive:
+            _exclusive_rename(src, dst)
+        else:
+            os.rename(src, dst)
         return
     with open(src, 'rb') as fin, open(dst, 'xb') as fout:
         shutil.copyfileobj(fin, fout, 1 << 20)
@@ -150,6 +174,7 @@ class _Journal:
     def __init__(self, path: str | None, header: dict):
         self.path = path
         self.f = None
+        self.durable = header.get('tracks_only', False)
         if path:
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
             self.f = open(path, 'x', encoding='utf-8')
@@ -159,6 +184,8 @@ class _Journal:
         if self.f:
             self.f.write(json.dumps(entry) + '\n')
             self.f.flush()
+            if self.durable:
+                os.fsync(self.f.fileno())
 
     def close(self) -> None:
         if self.f:
@@ -167,19 +194,47 @@ class _Journal:
 
 def apply_plan(plan: dict, *, mode: str, move_to: str | None = None, dry_run: bool = False,
                journal_path: str | None = None, state_dir: str | None = None,
-               user: str | None = None, act_on: dict[str, str] | None = None) -> Result:
+               user: str | None = None, act_on: dict[str, str] | None = None,
+               check_review: Callable[[], None] | None = None) -> Result:
     """Carries out a plan. With state_dir, takes the shared apply lock (so the CLI
     and the dashboard never apply at once) and records the run in the history.
     act_on maps scanned folders to the folders to act on (see map_plan)."""
+    if plan.get('tracks_only'):
+        edges = {frozenset((a, b)) for g in plan.get('global_tracks', {}).get('groups', [])
+                 for a, b, ber, worst in g['edges'] if Comparison(ber, worst, 0).kind == 'same'}
+        refs = {t['path']: (t['size'], t['mtime_ns']) for f in plan['folders'].values() for t in f['tracks']}
+        for move in plan['removals']:
+            keep = move.get('keep') or {}
+            if frozenset((move['path'], keep.get('path'))) not in edges:
+                raise PlanError('Missing direct same-audio match for the selected keeper')
+            for ref in (move, keep):
+                if refs.get(ref['path']) != (ref['size'], ref['mtime_ns']):
+                    raise PlanError('Track reference differs from the fingerprinted file')
     plan = map_plan(plan, act_on)
-    if state_dir is None or dry_run:
+    if plan.get('tracks_only'):
+        if mode != 'move':
+            raise PlanError("Track review supports quarantine moves only")
+        removed = {os.path.realpath(r['path']) for r in plan['removals']}
+        for r in plan['removals']:
+            if (r['reason'] != 'global-track' or not r.get('keep') or not is_audio(r['path'])
+                    or os.path.realpath(r['keep']['path']) in removed):
+                raise PlanError("Invalid track move or conflicting keeper")
+    if state_dir is None:
         return _apply_plan(plan, mode, move_to, dry_run, journal_path, user)
     try:
         with apply_lock(state_dir):
-            result = _apply_plan(plan, mode, move_to, dry_run, journal_path, user)
+            if check_review:
+                check_review()
+            if 'generation' in plan and plan['generation'] != generation(state_dir):
+                raise PlanError("The library changed after this scan. Rescan before applying.")
+            if dry_run:
+                return _apply_plan(plan, mode, move_to, True, journal_path, user)
+            invalidate_plans(state_dir)
+            result = _apply_plan(plan, mode, move_to, False, journal_path, user)
     except Busy as e:
         raise PlanError(str(e)) from e
-    record_history(state_dir, {'op': 'apply', 'mode': mode, 'journal': result.journal, 'user': user,
+    record_history(state_dir, {'op': 'apply', 'mode': mode, 'tracks_only': plan.get('tracks_only', False),
+                               'journal': result.journal, 'user': user,
                                'plan_created': plan.get('created'), 'counts': dict(result.counts),
                                'bytes': result.bytes_freed, 'skipped': len(result.skipped)})
     return result
@@ -194,7 +249,18 @@ def _apply_plan(plan: dict, mode: str, move_to: str | None, dry_run: bool,
         if not os.path.isdir(r):
             raise PlanError(f"scanned folder {r} is not available")
 
+    tracks_only = plan.get('tracks_only', False)
+    if tracks_only:
+        for removal in plan['removals']:
+            for ref in (removal, removal['keep']):
+                path = ref['path']
+                if path != os.path.realpath(path) or not any(_inside(path, root) for root in roots):
+                    raise PlanError('A track is outside the library or traverses a symlink')
+                if why := _matches(ref):
+                    raise PlanError(f"{path} {why}; rescan before moving tracks")
     stamp = time.strftime('%Y%m%d-%H%M%S')
+    if tracks_only:
+        stamp += '-' + uuid.uuid4().hex[:8]
     labels = _root_labels(roots)
     if mode == 'move':
         if not move_to:
@@ -223,7 +289,7 @@ def _apply_plan(plan: dict, mode: str, move_to: str | None, dry_run: bool,
         return any(is_audio(n) and os.path.join(d, n) not in gone for n in names)
 
     journal = _Journal(None if dry_run else journal_path,
-                       {'mode': mode, 'move_to': move_to, 'roots': roots, 'time': stamp,
+                       {'mode': mode, 'tracks_only': tracks_only, 'move_to': move_to, 'roots': roots, 'time': stamp,
                         'plan_created': plan.get('created'), 'user': user})
     verb = 'Would move' if dry_run and mode == 'move' else (
         'Would delete' if dry_run else ('Moved' if mode == 'move' else 'Deleted'))
@@ -242,7 +308,9 @@ def _apply_plan(plan: dict, mode: str, move_to: str | None, dry_run: bool,
                 problem = _matches(r)
                 keep = r.get('keep')
                 if problem is None and keep is not None:
-                    if keep['path'] in planned:
+                    if not any(_inside(os.path.realpath(keep['path']), x) for x in roots):
+                        problem = 'the copy to keep is outside the scanned folders'
+                    elif keep['path'] in planned:
                         problem = 'the copy to keep is also planned for removal (inconsistent plan)'
                     elif (why := _matches(keep)) is not None:
                         problem = f"the copy to keep ({keep['path']}) {why}"
@@ -254,17 +322,27 @@ def _apply_plan(plan: dict, mode: str, move_to: str | None, dry_run: bool,
 
             if mode == 'move':
                 dst = _unique_destination(os.path.join(move_to, labels[root], os.path.relpath(path, root)))
+                if tracks_only and os.path.realpath(dst) != dst:
+                    result.skipped.append((path, 'quarantine path traverses a symlink'))
+                    result.counts['skipped'] += 1
+                    continue
                 if dry_run:
                     log.info("%s %s -> %s", verb, path, dst)
                 else:
                     try:
-                        move_file(path, dst)
+                        if tracks_only:
+                            journal.write({'op': 'prepare', 'src': path, 'dst': dst,
+                                           'size': r['size'], 'mtime_ns': r['mtime_ns']})
+                            move_file(path, dst, exclusive=True)
+                        else:
+                            move_file(path, dst)
                     except OSError as e:
                         result.skipped.append((path, f'move failed: {e}'))
                         result.counts['failed'] += 1
                         log.error("Could not move %s: %s", path, e)
                         continue
-                    journal.write({'op': 'move', 'src': path, 'dst': dst, 'size': r['size']})
+                    journal.write({'op': 'move', 'src': path, 'dst': dst, 'size': r['size'],
+                                   'mtime_ns': r['mtime_ns']})
                     log.info("%s %s -> %s", verb, path, dst)
             else:
                 if dry_run:
@@ -285,7 +363,7 @@ def _apply_plan(plan: dict, mode: str, move_to: str | None, dry_run: bool,
             result.bytes_freed += r['size']
             touched_dirs.add(os.path.dirname(path))
 
-        if not dry_run:
+        if not dry_run and not plan.get("tracks_only"):
             for d in sorted(touched_dirs, key=len, reverse=True):
                 root = next(x for x in roots if _inside(os.path.realpath(d), x))
                 while _inside(d, root) and d != root:
@@ -304,10 +382,13 @@ def _apply_plan(plan: dict, mode: str, move_to: str | None, dry_run: bool,
 def undo(journal_path: str, dry_run: bool = False, state_dir: str | None = None,
          user: str | None = None) -> Result:
     """Moves files back to where they came from, newest first. Never overwrites."""
-    if state_dir is None or dry_run:
+    if state_dir is None:
         return _undo(journal_path, dry_run)
     try:
         with apply_lock(state_dir):
+            if dry_run:
+                return _undo(journal_path, True)
+            invalidate_plans(state_dir)
             result = _undo(journal_path, dry_run)
     except Busy as e:
         raise PlanError(str(e)) from e
@@ -326,14 +407,28 @@ def _undo(journal_path: str, dry_run: bool) -> Result:
         raise PlanError(f"{journal_path} is not a musicdedup journal")
     move_to = entries[0].get('move_to')
     result = Result()
+    completed = {e['dst'] for e in entries if e.get('op') == 'move'}
     for e in reversed(entries[1:]):
         op = e.get('op')
+        if op == 'prepare' and entries[0].get('tracks_only'):
+            # The process may have stopped between the rename and the move record.
+            if e['dst'] in completed or os.path.lexists(e['src']):
+                continue
+            op = 'move'
         if op == 'rmdir':
             if not dry_run:
                 os.makedirs(e['path'], exist_ok=True)
         elif op == 'move':
             src, dst = e['src'], e['dst']
-            if os.path.lexists(src):
+            if entries[0].get('tracks_only') and (
+                not any(_inside(os.path.realpath(src), root) for root in entries[0]['roots'])
+                or not _inside(os.path.realpath(dst), move_to)
+                or os.path.realpath(src) != src or os.path.realpath(dst) != dst
+                or _matches({**e, 'path': dst})
+            ):
+                result.skipped.append((src, 'journal path or quarantined file has changed'))
+                result.counts['skipped'] += 1
+            elif os.path.lexists(src):
                 result.skipped.append((src, 'something already exists at the original location'))
                 result.counts['skipped'] += 1
             elif not os.path.lexists(dst):
@@ -342,7 +437,10 @@ def _undo(journal_path: str, dry_run: bool) -> Result:
             else:
                 if not dry_run:
                     try:
-                        move_file(dst, src)
+                        if entries[0].get('tracks_only'):
+                            move_file(dst, src, exclusive=True)
+                        else:
+                            move_file(dst, src)
                     except OSError as err:
                         result.skipped.append((src, f'restore failed: {err}'))
                         result.counts['failed'] += 1

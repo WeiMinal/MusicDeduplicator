@@ -1,4 +1,5 @@
 <script>
+  import { tr } from '../lib/i18n.svelte.js';
   // system -> dark -> light. Remembered per browser when storage is available.
   const order = ['system', 'dark', 'light'];
   let mode = $state(read());
@@ -17,7 +18,7 @@
   const next = () => (mode = order[(order.indexOf(mode) + 1) % order.length]);
 </script>
 
-<button class="btn toggle" onclick={next} title={`Theme: ${mode}`} aria-label={`Theme: ${mode}. Change theme`}>
+<button class="btn toggle" onclick={next} title={tr("Theme: {0}", tr(mode))} aria-label={tr("Theme: {0}. Change theme", tr(mode))}>
   {#if mode === 'dark'}
     <svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></svg>
   {:else if mode === 'light'}

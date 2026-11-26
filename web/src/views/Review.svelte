@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { store, decide, decisionKind } from '../lib/store.svelte.js';
   import { go, route, setQuery } from '../lib/router.svelte.js';
   import { bytes, rel, artistAlbum } from '../lib/format.js';
@@ -72,9 +73,9 @@
 <svelte:window onkeydown={onkey} />
 
 <div class="modebar">
-  <div class="modes" role="radiogroup" aria-label="Review mode">
-    <button role="radio" aria-checked={!listMode} class:on={!listMode} onclick={() => setQuery({ mode: null })}>One by one</button>
-    <button role="radio" aria-checked={listMode} class:on={listMode} onclick={() => setQuery({ mode: 'list', copy: null })}>List · bulk</button>
+  <div class="modes" role="radiogroup" aria-label={tr("Review mode")}>
+    <button role="radio" aria-checked={!listMode} class:on={!listMode} onclick={() => setQuery({ mode: null })}>{tr("One by one")}</button>
+    <button role="radio" aria-checked={listMode} class:on={listMode} onclick={() => setQuery({ mode: 'list', copy: null })}>{tr("List · bulk")}</button>
   </div>
 </div>
 
@@ -82,23 +83,23 @@
   <div class="listfilters" role="tablist">
     {#each filters as [key, label]}
       <button role="tab" aria-selected={filter === key} class:on={filter === key} onclick={() => (filter = key)}>
-        {label} <span class="mono">{counts[key]}</span>
+        {tr(label)} <span class="mono">{counts[key]}</span>
       </button>
     {/each}
-    <input class="search" type="search" placeholder="Filter by artist or album" bind:value={query} />
+    <input class="search" type="search" placeholder={tr("Filter by artist or album")} bind:value={query} />
   </div>
   <BulkList {groups} />
 {:else}
 <div class="review">
-  <aside class="queue panel" aria-label="Duplicate groups">
+  <aside class="queue panel" aria-label={tr("Duplicate groups")}>
     <div class="filters" role="tablist">
       {#each filters as [key, label]}
         <button role="tab" aria-selected={filter === key} class:on={filter === key} onclick={() => (filter = key)}>
-          {label} <span class="mono">{counts[key]}</span>
+          {tr(label)} <span class="mono">{counts[key]}</span>
         </button>
       {/each}
     </div>
-    <input class="search" type="search" placeholder="Filter by artist or album" bind:value={query} />
+    <input class="search" type="search" placeholder={tr("Filter by artist or album")} bind:value={query} />
     <ol>
       {#each groups.slice(0, 400) as g (g.id)}
         {@const kind = decisionKind(g)}
@@ -114,11 +115,11 @@
           </a>
         </li>
       {:else}
-        <li class="empty">{filter === 'undecided' ? 'Everything is decided. Apply when ready.' : 'Nothing here.'}</li>
+        <li class="empty">{filter === 'undecided' ? tr("Everything is decided. Apply when ready.") : tr("Nothing here.")}</li>
       {/each}
-      {#if groups.length > 400}<li class="empty">Showing 400 of {groups.length}; filter to narrow.</li>{/if}
+      {#if groups.length > 400}<li class="empty">{tr("Showing 400 of {0}; filter to narrow.", groups.length)}</li>{/if}
     </ol>
-    <p class="keys"><kbd>J</kbd><kbd>K</kbd> move <kbd>A</kbd> accept <kbd>S</kbd> skip <kbd>U</kbd> undo</p>
+    <p class="keys"><kbd>J</kbd><kbd>K</kbd> {tr("move")} <kbd>A</kbd> {tr("accept")} <kbd>S</kbd> {tr("skip")} <kbd>U</kbd> {tr("undo")}</p>
   </aside>
 
   <section class="detail">
@@ -128,8 +129,8 @@
       {/key}
     {:else}
       <div class="panel nothing">
-        <h2>No duplicate groups</h2>
-        <p>The scan found no folders that copy another. Nothing to review.</p>
+        <h2>{tr("No duplicate groups")}</h2>
+        <p>{tr("The scan found no folders that copy another. Nothing to review.")}</p>
       </div>
     {/if}
   </section>

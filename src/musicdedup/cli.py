@@ -22,7 +22,7 @@ from .fingerprint import fpcalc_version
 from .pipeline import run_scan
 from .planner import Options
 from .report import format_report, human_bytes
-from .state import default_state_dir
+from .state import Busy, default_state_dir
 
 log = logging.getLogger('musicdedup')
 
@@ -84,7 +84,7 @@ def cmd_scan(args) -> int:
                     cache_path=None if args.no_cache else (args.cache or default_cache_path()),
                     options=Options(prefer=args.prefer, within_folders=args.within_folders,
                                     remove_smaller_editions=args.remove_smaller_editions),
-                    excludes=args.exclude, workers=args.workers, progress=progress,
+                    excludes=args.exclude, workers=args.workers, progress=progress, global_tracks=args.global_tracks,
                     state_dir=default_state_dir())
     print(format_report(plan, limit=None if args.full_report else 25))
     print(f"\nPlan written to {plan_path}")
@@ -218,6 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser('scan', parents=[common], help="find duplicates and write a plan (changes nothing)")
     s.add_argument('library', nargs='+', help="music folder(s) to scan")
     s.add_argument('-o', '--plan', default='musicdedup-plan.json', help="where to write the plan")
+    s.add_argument('--global-tracks', action='store_true', help="include optional global track review")
     s.add_argument('--prefer', action='append', default=[], metavar='FOLDER',
                    help="when copies are equally good, keep the one under this folder (repeatable)")
     s.add_argument('--within-folders', action='store_true',
@@ -289,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     _setup_logging(args.verbose, args.quiet, args.log_file)
     try:
         return args.func(args)
-    except PlanError as e:
+    except (Busy, PlanError) as e:
         log.error("%s", e)
         return 1
     except KeyboardInterrupt:

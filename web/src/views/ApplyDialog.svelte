@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
   import { store } from '../lib/store.svelte.js';
@@ -28,7 +29,7 @@
   async function run(dryRun) {
     error = '';
     try {
-      const started = await api.apply({ decisions, mode, dry_run: dryRun, confirm: mode === 'delete' ? confirmText : undefined });
+      const started = await api.apply({ plan_id: store.plan.plan_id, decisions, mode, dry_run: dryRun, confirm: mode === 'delete' ? confirmText : undefined });
       job = { state: 'running', dryRun };
       job = { ...(await waitForJob(started.job)), dryRun };
       if (!dryRun && job.state === 'done') ranForReal = true;
@@ -58,30 +59,30 @@
 
 <dialog bind:this={dialog} oncancel={(e) => { e.preventDefault(); close(); }} aria-labelledby="apply-title">
   <header>
-    <span class="eyebrow">nothing happens until you press the button</span>
-    <h2 id="apply-title">Apply your decisions</h2>
+    <span class="eyebrow">{tr("nothing happens until you press the button")}</span>
+    <h2 id="apply-title">{tr("Apply your decisions")}</h2>
   </header>
 
   {#if error}<p class="err" role="alert">{error}</p>{/if}
 
   {#if !preview && !error}
-    <p class="dim">Working out exactly what would change…</p>
+    <p class="dim">{tr("Working out exactly what would change…")}</p>
   {:else if preview}
     <div class="numbers">
-      <div><span class="big mono">{preview.summary.files_to_remove}</span><span class="eyebrow">files</span></div>
-      <div><span class="big mono">{byFolder.length}</span><span class="eyebrow">folders</span></div>
-      <div><span class="big mono">{bytes(preview.summary.bytes_to_free)}</span><span class="eyebrow">freed</span></div>
+      <div><span class="big mono">{preview.summary.files_to_remove}</span><span class="eyebrow">{tr("files")}</span></div>
+      <div><span class="big mono">{byFolder.length}</span><span class="eyebrow">{tr("folders")}</span></div>
+      <div><span class="big mono">{bytes(preview.summary.bytes_to_free)}</span><span class="eyebrow">{tr("freed")}</span></div>
     </div>
 
     {#if preview.warnings.length}
       <div class="warnings">
-        <strong>Check these first</strong>
+        <strong>{tr("Check these first")}</strong>
         <ul>{#each preview.warnings as w}<li>{w}</li>{/each}</ul>
       </div>
     {/if}
 
     <details>
-      <summary>Folders affected</summary>
+      <summary>{tr("Folders affected")}</summary>
       <ul class="folders">
         {#each byFolder as f}
           <li><span class="clip">{rel(f.folder, store.plan.roots)}</span><span class="mono dim">{f.files} · {bytes(f.size)}</span></li>
@@ -90,19 +91,19 @@
     </details>
 
     <fieldset>
-      <legend class="eyebrow">how</legend>
+      <legend class="eyebrow">{tr("how")}</legend>
       <label class:disabled={!canMove}>
         <input type="radio" bind:group={mode} value="move" disabled={!canMove} />
-        <span><strong>Move to quarantine</strong> <span class="dim">— reversible from History</span><br />
-          <span class="mono dim small">{store.session.move_to || 'not configured (start the server with --move-to)'}</span></span>
+        <span><strong>{tr("Move to quarantine")}</strong> <span class="dim">{tr("— reversible from History")}</span><br />
+          <span class="mono dim small">{store.session.move_to || tr("not configured (start the server with --move-to)")}</span></span>
       </label>
       <label class:disabled={!canDelete}>
         <input type="radio" bind:group={mode} value="delete" disabled={!canDelete} />
-        <span><strong>Delete permanently</strong> <span class="dim">— cannot be undone</span>
-          {#if !canDelete}<br /><span class="mono dim small">disabled (start the server with --allow-delete)</span>{/if}</span>
+        <span><strong>{tr("Delete permanently")}</strong> <span class="dim">{tr("— cannot be undone")}</span>
+          {#if !canDelete}<br /><span class="mono dim small">{tr("disabled (start the server with --allow-delete)")}</span>{/if}</span>
       </label>
       {#if mode === 'delete'}
-        <input class="confirm" placeholder="Type delete to confirm" bind:value={confirmText} autocomplete="off" />
+        <input class="confirm" placeholder={tr("Type delete to confirm")} bind:value={confirmText} autocomplete="off" />
       {/if}
     </fieldset>
   {/if}
@@ -110,13 +111,13 @@
   {#if job}
     <div class="result" class:failed={job.state === 'failed'}>
       {#if job.state === 'running'}
-        <span class="dim">{job.dryRun ? 'Checking every file…' : 'Working…'}</span>
+        <span class="dim">{job.dryRun ? tr("Checking every file\u2026") : tr("Working\u2026")}</span>
       {:else if job.state === 'failed'}
-        <strong>Failed:</strong> {job.error}
+        <strong>{tr("Failed:")}</strong> {job.error}
       {:else}
-        <strong>{job.dryRun ? 'Dry run:' : 'Done:'}</strong> {describeCounts(job.counts)} · {bytes(job.bytes)} {job.dryRun ? 'would be freed' : 'freed'}.
+        <strong>{job.dryRun ? tr("Dry run:") : tr("Done:")}</strong> {describeCounts(job.counts)} · {bytes(job.bytes)} {job.dryRun ? tr("would be freed") : tr('freed')}.
         {#if job.skipped?.length}
-          <details><summary>{job.skipped.length} skipped (changed since the scan, or a kept copy is missing)</summary>
+          <details><summary>{tr("{0} skipped (changed since the scan, or a kept copy is missing)", job.skipped.length)}</summary>
             <ul class="folders">{#each job.skipped as s}<li><span class="clip">{rel(s.path, store.plan.roots)}</span><span class="dim small">{s.reason}</span></li>{/each}</ul>
           </details>
         {/if}
@@ -125,11 +126,11 @@
   {/if}
 
   <footer>
-    <button class="btn" onclick={close}>{ranForReal ? 'Close' : 'Cancel'}</button>
+    <button class="btn" onclick={close}>{ranForReal ? tr("Close") : tr("Cancel")}</button>
     {#if !ranForReal}
-      <button class="btn" disabled={!ready || job?.state === 'running'} onclick={() => run(true)}>Dry run</button>
+      <button class="btn" disabled={!ready || job?.state === 'running'} onclick={() => run(true)}>{tr("Dry run")}</button>
       <button class={`btn ${mode === 'delete' ? 'danger' : 'primary'}`} disabled={!ready || job?.state === 'running'} onclick={() => run(false)}>
-        {mode === 'delete' ? 'Delete files' : 'Move files'}
+        {mode === 'delete' ? tr("Delete files") : tr("Move files")}
       </button>
     {/if}
   </footer>

@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   // Every group as a row, for deciding many at once.
   import { store, decide, decisionKind } from '../lib/store.svelte.js';
   import { go } from '../lib/router.svelte.js';
@@ -33,32 +34,32 @@
 
 <section class="bulk panel">
   <div class="tools">
-    <label class="check"><input type="checkbox" bind:checked={identicalOnly} /> Identical albums only</label>
-    <label class="check"><input type="checkbox" bind:checked={lossyOnly} /> Only removes lossy copies</label>
-    <span class="count eyebrow">{rows.length} groups</span>
+    <label class="check"><input type="checkbox" bind:checked={identicalOnly} /> {tr("Identical albums only")}</label>
+    <label class="check"><input type="checkbox" bind:checked={lossyOnly} /> {tr("Only removes lossy copies")}</label>
+    <span class="count eyebrow">{tr("{0} groups", rows.length)}</span>
   </div>
 
   <div class="actions" class:show={chosen.length > 0} aria-live="polite">
-    <span><b class="mono">{chosen.length}</b> selected · <span class="mono">{bytes(chosenBytes)}</span></span>
-    <button class="btn primary" disabled={!chosen.length} onclick={() => bulk('accept')}>Accept selected</button>
-    <button class="btn" disabled={!chosen.length} onclick={() => bulk('skip')}>Keep all copies</button>
-    <button class="btn" disabled={!chosen.length} onclick={() => bulk(null)}>Clear decision</button>
+    <span><b class="mono">{chosen.length}</b> {tr("selected ·")} <span class="mono">{bytes(chosenBytes)}</span></span>
+    <button class="btn primary" disabled={!chosen.length} onclick={() => bulk('accept')}>{tr("Accept selected")}</button>
+    <button class="btn" disabled={!chosen.length} onclick={() => bulk('skip')}>{tr("Keep all copies")}</button>
+    <button class="btn" disabled={!chosen.length} onclick={() => bulk(null)}>{tr("Clear decision")}</button>
   </div>
 
-  <div class="table" role="table" aria-label="Duplicate groups">
+  <div class="table" role="table" aria-label={tr("Duplicate groups")}>
     <div class="tr head" role="row">
-      <span role="columnheader"><input type="checkbox" checked={allOn} onchange={(e) => toggleAll(e.currentTarget.checked)} aria-label="Select all shown" /></span>
-      <span role="columnheader">Album</span>
-      <span role="columnheader">Keeps</span>
-      <span role="columnheader">Removes</span>
-      <span role="columnheader" class="num">Frees</span>
-      <span role="columnheader">Status</span>
+      <span role="columnheader"><input type="checkbox" checked={allOn} onchange={(e) => toggleAll(e.currentTarget.checked)} aria-label={tr("Select all shown")} /></span>
+      <span role="columnheader">{tr("Album")}</span>
+      <span role="columnheader">{tr("Keeps")}</span>
+      <span role="columnheader">{tr("Removes")}</span>
+      <span role="columnheader" class="num">{tr("Frees")}</span>
+      <span role="columnheader">{tr("Status")}</span>
     </div>
     {#each rows.slice(0, 1000) as g (g.id)}
       {@const aa = artistAlbum(rel(g.keep, plan.roots))}
       {@const kind = decisionKind(g)}
       <div class="tr" role="row" class:on={selected.has(g.id)}>
-        <span role="cell"><input type="checkbox" checked={selected.has(g.id)} onchange={(e) => toggle(g.id, e.currentTarget.checked)} aria-label={`Select ${aa.album}`} /></span>
+        <span role="cell"><input type="checkbox" checked={selected.has(g.id)} onchange={(e) => toggle(g.id, e.currentTarget.checked)} aria-label={tr("Select {0}", aa.album)} /></span>
         <span role="cell" class="album">
           <button class="link" onclick={() => go('review', g.id)}>{aa.album}</button>
           <span class="artist">{aa.artist}</span>
@@ -70,15 +71,14 @@
           {/each}
         </span>
         <span role="cell" class="num mono">{bytes(g.bytes)}</span>
-        <span role="cell" class={`status ${kind}`}>{label[kind]}</span>
+        <span role="cell" class={`status ${kind}`}>{tr(label[kind])}</span>
       </div>
     {:else}
-      <p class="empty">No groups match.</p>
+      <p class="empty">{tr("No groups match.")}</p>
     {/each}
   </div>
-  {#if rows.length > 1000}<p class="empty">Showing 1000 of {rows.length}; filter to narrow.</p>{/if}
-  <p class="legend">⊂ = every track is also in the kept folder (an incomplete copy of the same edition).
-    Removed copies are never better quality than the one kept.</p>
+  {#if rows.length > 1000}<p class="empty">{tr("Showing 1000 of {0}; filter to narrow.", rows.length)}</p>{/if}
+  <p class="legend">{tr("⊂ = every track is also in the kept folder (an incomplete copy of the same edition). Removed copies are never better quality than the one kept.")}</p>
 </section>
 
 <style>

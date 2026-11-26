@@ -21,6 +21,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .. import __version__
@@ -29,10 +30,12 @@ from ..cache import Cache
 from ..decisions import DecisionError, apply_decisions
 from ..executor import PlanError, apply_plan, load_plan, undo
 from ..fingerprint import FingerprintError, compare_profile, run_fpcalc
+from ..global_tracks import track_removals
 from ..pipeline import run_scan
 from ..planner import Options
+from ..preview import PreviewError, audio_preview
 from ..scanner import ScanCancelled
-from ..state import read_history, read_scans
+from ..state import Busy, apply_lock, generation, read_history, read_scans
 from ..waveform import WaveformError, waveform
 from .access import AccessPolicy, Denied
 
@@ -75,7 +78,8 @@ class App:
         self._mp = multiprocessing.get_context('spawn')
         self._cancel = self._mp.Event()
         self._scan_target = _scan_process
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self.write_lock = threading.RLock()
         self._plan_mtime = None
         self.plan: dict | None = None
         self.plan_id: str | None = None
@@ -99,7 +103,8 @@ class App:
             self.plan = plan
             self._plan_mtime = mtime
             self.tracks = {t['path']: t for f in plan.get('folders', {}).values() for t in f['tracks']}
-            self.plan_id = hashlib.sha256(f"{plan['created']}|{self.plan_path}".encode()).hexdigest()[:16]
+            identity = f"{plan['created']}|{self.plan_path}".encode()
+            self.plan_id = plan.get('scan_id') or hashlib.sha256(identity).hexdigest()[:16]
             if previous is not None and previous_id != self.plan_id:
                 self._carry_decisions(previous, previous_id)
 
@@ -216,7 +221,7 @@ class App:
     def scanning(self) -> bool:
         return self.scan_state.get('state') == 'running'
 
-    def start_scan(self, user: str | None) -> None:
+    def start_scan(self, user: str | None, global_tracks: bool = False) -> None:
         if not self.library:
             raise Denied(409, "rescanning is not configured: start the server with --library")
         if self.scanning:
@@ -236,7 +241,7 @@ class App:
         events = self._mp.Queue()
         kwargs = dict(roots=self.library, plan_path=self.plan_path, cache_path=self.cache_path,
                       options=self.scan_options, excludes=self.excludes, workers=self.workers,
-                      state_dir=self.state_dir)
+                      state_dir=self.state_dir, global_tracks=global_tracks)
         child = self._mp.Process(target=self._scan_target, name='musicdedup-scan', daemon=True,
                                  args=(events, self._cancel, kwargs, logging.getLogger().getEffectiveLevel()))
 
@@ -297,7 +302,7 @@ class App:
                 job.update(state='done', counts=dict(result.counts), bytes=result.bytes_freed,
                            skipped=[{'path': p, 'reason': r} for p, r in result.skipped[:500]],
                            journal=result.journal)
-            except (PlanError, DecisionError) as e:
+            except (Denied, PlanError, DecisionError) as e:
                 job.update(state='failed', error=str(e))
             except Exception as e:  # report, never crash the server
                 log.exception("job %s failed", jid)
@@ -391,13 +396,20 @@ class Handler(BaseHTTPRequestHandler):
             for pattern, name in route:
                 m = re.fullmatch(pattern, url.path)
                 if m:
+                    if write:
+                        with app.write_lock:
+                            if name != 'post_scan_cancel' and (
+                                app.scanning or any(j['state'] == 'running' for j in app.jobs.values())
+                            ):
+                                raise Denied(409, 'Wait for the current operation to finish')
+                            return getattr(self, name)(q, *m.groups())
                     return getattr(self, name)(q, *m.groups())
             if not write:
                 return self._static(url.path)
             raise Denied(404, "not found")
         except Denied as e:
             self._error(e.status, str(e))
-        except (PlanError, DecisionError) as e:
+        except (Busy, PlanError, DecisionError) as e:
             self._error(409, str(e))
         except BrokenPipeError:
             pass
@@ -418,6 +430,7 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch(write=True)
 
     READ_ROUTES = [
+        (r'/api/tracks', 'get_tracks'),
         (r'/api/session', 'get_session'),
         (r'/api/plan', 'get_plan'),
         (r'/api/group/(\d+)', 'get_group'),
@@ -434,6 +447,8 @@ class Handler(BaseHTTPRequestHandler):
     ]
     WRITE_ROUTES = [
         (r'/api/decisions', 'put_decisions'),
+        (r'/api/tracks/review', 'put_track_review'),
+        (r'/api/tracks/apply', 'post_track_apply'),
         (r'/api/preview', 'post_preview'),
         (r'/api/apply', 'post_apply'),
         (r'/api/undo', 'post_undo'),
@@ -442,6 +457,80 @@ class Handler(BaseHTTPRequestHandler):
     ]
 
     # -- reads ------------------------------------------------------------------------
+
+    def _track_state(self):
+        app = self.app
+        plan = app.require_plan()
+        if 'global_tracks' not in plan:
+            raise Denied(409, 'Run a global track scan first')
+        if generation(app.state_dir) != plan['generation']:
+            raise Denied(409, 'The library changed. Run a new global track scan.')
+        path = Path(app.state_dir) / f'track-review-{app.plan_id}.json'
+        try:
+            review = json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            review = {'revision': 0, 'choices': {}}
+        return plan, path, review
+
+    def get_tracks(self, q):
+        app = self.app
+        with app._lock:
+            plan, _, review = self._track_state()
+            paths = {p for g in plan['global_tracks']['groups'] for p in g['members']}
+            self._json({**plan['global_tracks'], **review, 'scan_id': plan['scan_id'],
+                        'tracks': {p: app.tracks[p] for p in paths},
+                        'folder_counts': {p: len(f['tracks']) for p, f in plan['folders'].items()}})
+
+    def _track_request(self, body):
+        plan, path, review = self._track_state()
+        if body.get('scan_id') != plan['scan_id'] or body.get('revision') != review['revision']:
+            raise Denied(409, 'The review changed. Reload Global Tracks.')
+        return plan, path, review
+
+    def put_track_review(self, q):
+        app = self.app
+        body = self._body()
+        with apply_lock(app.state_dir), app._lock:
+            plan, path, review = self._track_request(body)
+            choices = dict(review['choices'])
+            updates = body.get('updates')
+            if not isinstance(updates, dict):
+                raise Denied(400, 'Invalid track decisions')
+            risky = {g['id'] for g in plan['global_tracks']['groups'] if g['risks']}
+            for gid, choice in updates.items():
+                if len(updates) > 1 and gid in risky and isinstance(choice, dict):
+                    raise Denied(400, 'Review flagged groups individually')
+                if choice is None:
+                    choices.pop(gid, None)
+                else:
+                    choices[gid] = choice
+            track_removals(plan, app.tracks, choices)
+            review = {'revision': review['revision'] + 1, 'choices': choices}
+            tmp = path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(review), encoding='utf-8')
+            tmp.replace(path)
+        self._json(review)
+
+    def post_track_apply(self, q):
+        app = self.app
+        body = self._body()
+        with apply_lock(app.state_dir), app._lock:
+            plan, _, review = self._track_request(body)
+            removals = track_removals(plan, app.tracks, review['choices'])
+            if not removals or not app.move_to:
+                raise Denied(409, 'Accept tracks and configure a quarantine directory first')
+            selected = {**plan, 'removals': removals, 'tracks_only': True}
+        dry_run = body.get('dry_run') is True
+        if not dry_run and body.get('album_impact') is not True:
+            raise Denied(400, 'Confirm the effect on album track lists')
+        def check_review():
+            with app._lock:
+                self._track_request(body)
+
+        jid = app.start_job('tracks', lambda: apply_plan(
+            selected, mode='move', move_to=app.move_to, dry_run=dry_run,
+            state_dir=app.state_dir, act_on=app.act_on, user=self.user, check_review=check_review))
+        self._json({'job': jid}, 202)
 
     def get_session(self, q):
         app = self.app
@@ -477,7 +566,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(list(reversed(read_scans(self.app.state_dir)))[:100])
 
     def post_scan(self, q):
-        self.app.start_scan(self.user or f"{self.client_address[0]} (no login)")
+        self.app.start_scan(self.user or f"{self.client_address[0]} (no login)",
+                            self._body().get("global_tracks") is True)
         self._json(self.app.scan_state, 202)
 
     def post_scan_cancel(self, q):
@@ -520,6 +610,15 @@ class Handler(BaseHTTPRequestHandler):
         t = self.app.tracks.get(path)
         if t is None:
             raise Denied(404, "track is not part of this plan")
+        if path.lower().endswith(('.dsf', '.dff')):
+            try:
+                with audio_preview(t, self.app.state_dir) as preview:
+                    return self._serve_audio(preview)
+            except PreviewError as exc:
+                raise Denied(422, str(exc)) from exc
+        return self._serve_audio(path)
+
+    def _serve_audio(self, path: str):
         size = os.path.getsize(path)
         ctype = mimetypes.guess_type(path)[0] or 'application/octet-stream'
         if path.lower().endswith('.flac'):
@@ -575,10 +674,17 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- writes -----------------------------------------------------------------------
 
+    def _check_album_review(self, body):
+        plan = self.app.require_plan()
+        if ('global_tracks' in plan or body.get('plan_id')) and body.get('plan_id') != self.app.plan_id:
+            raise Denied(409, 'This album review is out of date. Reload the dashboard.')
+
     def put_decisions(self, q):
         body = self._body()
         decisions = {'groups': dict(body.get('groups') or {}), 'within': list(body.get('within') or [])}
-        self.app.save_decisions(decisions)
+        with apply_lock(self.app.state_dir), self.app._lock:
+            self._check_album_review(body)
+            self.app.save_decisions(decisions)
         self._json({'ok': True})
 
     def post_preview(self, q):
@@ -589,6 +695,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_apply(self, q):
         app = self.app
         body = self._body()
+        self._check_album_review(body)
         mode = body.get('mode')
         if mode == 'move':
             if not app.move_to:
@@ -608,7 +715,8 @@ class Handler(BaseHTTPRequestHandler):
         user = self.user or f"{self.client_address[0]} (no login)"
         dry_run = bool(body.get('dry_run'))
         jid = app.start_job('apply', lambda: apply_plan(new, mode=mode, move_to=app.move_to, dry_run=dry_run,
-                                                        state_dir=app.state_dir, user=user, act_on=app.act_on))
+                                                        state_dir=app.state_dir, user=user, act_on=app.act_on,
+                                                        check_review=lambda: self._check_album_review(body)))
         self._json({'job': jid}, 202)
 
     def post_undo(self, q):

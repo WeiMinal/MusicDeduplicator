@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
   import { store } from '../lib/store.svelte.js';
@@ -13,7 +14,7 @@
   onMount(load);
 
   // A move can be undone once; deletes can't be undone at all.
-  const undone = $derived(new Set(entries.filter((e) => e.op === 'undo').map((e) => e.journal)));
+  const undone = $derived(new Set(entries.filter((e) => e.op === 'undo' && !e.skipped && !e.counts?.failed).map((e) => e.journal)));
 
   async function undo(entry) {
     busy = entry.journal;
@@ -21,7 +22,7 @@
     try {
       const { job } = await api.undo(entry.journal);
       const done = await waitForJob(job);
-      message = done.state === 'done' ? `Restored: ${describeCounts(done.counts)}.` : `Undo failed: ${done.error}`;
+      message = done.state === 'done' ? tr("Restored: {0}.", describeCounts(done.counts)) : tr("Undo failed: {0}", done.error);
     } catch (e) {
       store.error = e.message;
     } finally {
@@ -33,8 +34,8 @@
 
 <section class="history rise">
   <header>
-    <span class="eyebrow">from this machine's history, CLI and dashboard alike</span>
-    <h1>History</h1>
+    <span class="eyebrow">{tr("from this machine's history, CLI and dashboard alike")}</span>
+    <h1>{tr("History")}</h1>
   </header>
   {#if message}<p class="msg panel">{message}</p>{/if}
 
@@ -45,21 +46,21 @@
         <span class="mark" aria-hidden="true"></span>
         <div class="what panel">
           <div class="line">
-            <strong>{e.op === 'undo' ? 'Undo' : e.mode === 'delete' ? 'Deleted' : 'Moved to quarantine'}</strong>
+            <strong>{e.op === 'undo' ? tr('Undo') : e.mode === 'delete' ? tr("Deleted") : e.tracks_only ? tr("Tracks moved to quarantine") : tr("Moved to quarantine")}</strong>
             <span class="mono dim">{describeCounts(e.counts)}{e.bytes ? ` · ${bytes(e.bytes)}` : ''}</span>
-            {#if e.skipped}<span class="warn mono">{e.skipped} skipped</span>{/if}
+            {#if e.skipped}<span class="warn mono">{tr("{0} skipped", e.skipped)}</span>{/if}
           </div>
           <div class="line dim small">
-            <span>{e.user || 'unknown user'}</span>
+            <span>{e.user || tr("unknown user")}</span>
             {#if e.journal}<span class="mono path" title={e.journal}>{e.journal}</span>{/if}
           </div>
           {#if e.op === 'apply' && e.mode === 'move'}
             <div class="line">
               {#if undone.has(e.journal)}
-                <span class="dim small">Undone</span>
+                <span class="dim small">{tr("Undone")}</span>
               {:else}
                 <button class="btn" disabled={busy !== null} onclick={() => undo(e)}>
-                  {busy === e.journal ? 'Restoring…' : 'Undo this'}
+                  {busy === e.journal ? tr("Restoring\u2026") : tr("Undo this")}
                 </button>
               {/if}
             </div>
@@ -67,7 +68,7 @@
         </div>
       </li>
     {:else}
-      <li class="empty">Nothing has been applied yet.</li>
+      <li class="empty">{tr("Nothing has been applied yet.")}</li>
     {/each}
   </ol>
 </section>

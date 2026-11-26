@@ -1,5 +1,7 @@
 // Thin client for the musicdedup server. Writes carry the session's CSRF token.
 
+import { tr } from './i18n.svelte.js';
+
 let csrf = '';
 
 async function request(method, path, body) {
@@ -13,7 +15,7 @@ async function request(method, path, body) {
     credentials: 'same-origin',
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw new Error((data.error && tr(data.error)) || `${res.status} ${res.statusText}`);
   return data;
 }
 
@@ -24,6 +26,9 @@ export async function loadSession() {
 }
 
 export const api = {
+  tracks: () => request('GET', 'tracks'),
+  reviewTracks: (body) => request('PUT', 'tracks/review', body),
+  applyTracks: (body) => request('POST', 'tracks/apply', body),
   plan: () => request('GET', 'plan'),
   group: (id) => request('GET', `group/${id}`),
   folder: (path) => request('GET', `folder?path=${encodeURIComponent(path)}`),
@@ -38,7 +43,7 @@ export const api = {
   history: () => request('GET', 'history'),
   scanState: () => request('GET', 'scan'),
   scans: () => request('GET', 'scans'),
-  startScan: () => request('POST', 'scan', {}),
+  startScan: (globalTracks = false) => request('POST', 'scan', { global_tracks: globalTracks }),
   stopScan: () => request('POST', 'scan/cancel', {}),
 };
 

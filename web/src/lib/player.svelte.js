@@ -9,6 +9,8 @@
 //
 // Positions are in A's time; B's time = A's time - offset.
 
+import { tr } from './i18n.svelte.js';
+
 const MAX_FILE_BYTES = 400 * 1024 * 1024;   // decoded size is several times this
 const FADE = 0.01;
 
@@ -65,7 +67,10 @@ function applyGains(immediate = false) {
 
 async function fetchBytes(path, signal, onProgress) {
   const res = await fetch(`./api/audio?path=${encodeURIComponent(path)}`, { signal, credentials: 'same-origin' });
-  if (!res.ok) throw new Error(`could not load audio (${res.status})`);
+  if (!res.ok) {
+    const details = await res.json().catch(() => ({}));
+    throw new Error(details.error || tr('could not load audio ({0})', res.status));
+  }
   const total = Number(res.headers.get('Content-Length')) || 0;
   if (total > MAX_FILE_BYTES) throw new Error('this file is too long to compare in the browser');
   const reader = res.body.getReader();
@@ -116,7 +121,7 @@ export async function load(a, b, { labelA = 'A', labelB = 'B', offset = 0 } = {}
     if (wantPlay) { wantPlay = false; play(); }
   } catch (e) {
     if (token !== loadToken || e.name === 'AbortError') return;
-    Object.assign(player, { status: 'error', error: `Can't play these files: ${e.message}` });
+    Object.assign(player, { status: 'error', error: tr("Can't play these files: {0}", tr(e.message)) });
   }
 }
 

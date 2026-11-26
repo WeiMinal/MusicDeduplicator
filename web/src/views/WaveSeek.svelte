@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   // A waveform seek bar for the player. As in Lyrion Anywhere's SeekBar, the control is a
   // native range input laid over the drawing, so keyboard, touch and screen readers work.
   import { player, seek } from '../lib/player.svelte.js';
@@ -30,7 +31,7 @@
     <div class="line"><span style:width={`${total ? (player.position / total) * 100 : 0}%`}></span></div>
   {/if}
   <input type="range" min="0" max={Math.max(total, 1)} step="0.1" value={player.position}
-    aria-label="Position" aria-valuetext={`${time(player.position)} of ${time(total)}`}
+    aria-label={tr("Position")} aria-valuetext={tr("{0} of {1}", time(player.position), time(total))}
     oninput={(e) => seek(Number(e.currentTarget.value))} />
 </div>
 

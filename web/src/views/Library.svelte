@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
   import { store } from '../lib/store.svelte.js';
@@ -18,7 +19,7 @@
   function playtime(sec) {
     const h = Math.floor(sec / 3600);
     const d = Math.floor(h / 24);
-    return d >= 2 ? `${d} days ${h % 24} h` : `${h} h ${Math.floor((sec % 3600) / 60)} min`;
+    return d >= 2 ? tr("{0} days {1} h", d, h % 24) : `${h} h ${Math.floor((sec % 3600) / 60)} min`;
   }
   const maxArtist = $derived(Math.max(1, ...(lib.top_artists || []).map((a) => a.bytes)));
   function bars(obj) {
@@ -30,21 +31,21 @@
 <section class="lib rise">
   <header class="head">
     <div>
-      <span class="eyebrow">your collection{plan.scan_seconds !== undefined ? ` · scanned in ${took(plan.scan_seconds)}` : ''}</span>
-      <h1>Library</h1>
+      <span class="eyebrow">{tr("your collection{0}", plan.scan_seconds !== undefined ? tr(" · scanned in {0}", took(plan.scan_seconds)) : '')}</span>
+      <h1>{tr("Library")}</h1>
     </div>
   </header>
 
   <div class="tiles">
     {#each [
       ['tracks', (lib.tracks || 0).toLocaleString()],
-      ['size', bytes(lib.bytes || 0)],
-      ['playing time', playtime(lib.duration_seconds || 0)],
-      ['artists', (lib.artists || 0).toLocaleString()],
-      ['album folders', (lib.albums || 0).toLocaleString()],
+      [tr("size"), bytes(lib.bytes || 0)],
+      [tr("playing time"), playtime(lib.duration_seconds || 0)],
+      [tr("artists"), (lib.artists || 0).toLocaleString()],
+      [tr("album folders"), (lib.albums || 0).toLocaleString()],
     ] as [label, value], i}
       <div class="tile panel" style:animation-delay={`${i * 50}ms`}>
-        <span class="eyebrow">{label}</span>
+        <span class="eyebrow">{tr(label)}</span>
         <span class="value">{value}</span>
       </div>
     {/each}
@@ -53,13 +54,13 @@
   <div class="grid">
     <article class="panel card new">
       <header>
-        <h2>New music</h2>
-        <span class="eyebrow">{nm.first_scan ? 'first scan' : `${nm.new_tracks} new · ${nm.changed_tracks} changed`}</span>
+        <h2>{tr("New music")}</h2>
+        <span class="eyebrow">{nm.first_scan ? tr('first scan') : tr('{0} new · {1} changed', nm.new_tracks, nm.changed_tracks)}</span>
       </header>
       {#if nm.first_scan}
-        <p class="muted">This was the first scan, so everything is new. From the next scan on, albums added or changed since the previous one appear here.</p>
+        <p class="muted">{tr("This was the first scan, so everything is new. From the next scan on, albums added or changed since the previous one appear here.")}</p>
       {:else if !nm.folders.length}
-        <p class="muted">Nothing new since the previous scan.</p>
+        <p class="muted">{tr("Nothing new since the previous scan.")}</p>
       {:else}
         <ul class="albums">
           {#each nm.folders.slice(0, 60) as f}
@@ -67,17 +68,17 @@
             <li>
               <Cover folder={f.folder} size={44} title={aa.album} />
               <span class="names"><span class="album">{aa.album}</span><span class="artist">{aa.artist}</span></span>
-              <span class="tag mono">{f.new ? `${f.new} new` : ''}{f.new && f.changed ? ' · ' : ''}{f.changed ? `${f.changed} changed` : ''}</span>
+              <span class="tag mono">{f.new ? tr("{0} new", f.new) : ''}{f.new && f.changed ? ' · ' : ''}{f.changed ? tr("{0} changed", f.changed) : ''}</span>
             </li>
           {/each}
         </ul>
-        {#if nm.folders.length > 60}<p class="muted">…and {nm.folders.length - 60} more.</p>{/if}
+        {#if nm.folders.length > 60}<p class="muted">{tr("…and {0} more.", nm.folders.length - 60)}</p>{/if}
       {/if}
     </article>
 
     <article class="panel card">
-      <header><h2>Formats</h2><span class="eyebrow">by track</span></header>
-      {#each [['Lossless bit depth', lib.bit_depth], ['Lossless sample rate', lib.sample_rate], ['Lossy bitrate', lib.lossy_bitrate]] as [title, obj]}
+      <header><h2>{tr("Formats")}</h2><span class="eyebrow">{tr("by track")}</span></header>
+      {#each [[tr("Lossless bit depth"), lib.bit_depth], [tr("Lossless sample rate"), lib.sample_rate], [tr("Lossy bitrate"), lib.lossy_bitrate]] as [title, obj]}
         {#if Object.keys(obj || {}).length}
           <h3>{title}</h3>
           {#each bars(obj) as b}
@@ -92,7 +93,7 @@
     </article>
 
     <article class="panel card">
-      <header><h2>Biggest artists</h2><span class="eyebrow">by size</span></header>
+      <header><h2>{tr("Biggest artists")}</h2><span class="eyebrow">{tr("by size")}</span></header>
       {#each lib.top_artists || [] as a}
         <div class="hbar">
           <span class="label clip" title={a.artist}>{a.artist}</span>
@@ -103,7 +104,7 @@
     </article>
 
     <article class="panel card">
-      <header><h2>Largest albums</h2><span class="eyebrow">by size</span></header>
+      <header><h2>{tr("Largest albums")}</h2><span class="eyebrow">{tr("by size")}</span></header>
       <ul class="albums">
         {#each lib.largest_albums || [] as f}
           {@const aa = artistAlbum(rel(f.folder, plan.roots))}
@@ -117,11 +118,11 @@
     </article>
 
     <article class="panel card wide">
-      <header><h2>Scan history</h2><span class="eyebrow">{scans.length} scans</span></header>
+      <header><h2>{tr("Scan history")}</h2><span class="eyebrow">{tr("{0} scans", scans.length)}</span></header>
       {#if scans.length}
         <div class="table" role="table">
           <div class="tr th" role="row">
-            <span>When</span><span>Took</span><span>Tracks</span><span>New</span><span>Changed</span><span>Duplicate folders</span><span>Could free</span><span>Unreadable</span>
+            <span>{tr("When")}</span><span>{tr("Took")}</span><span>{tr("Tracks")}</span><span>{tr("New")}</span><span>{tr("Changed")}</span><span>{tr("Duplicate folders")}</span><span>{tr("Could free")}</span><span>{tr("Unreadable")}</span>
           </div>
           {#each scans as sc}
             <div class="tr" role="row">
@@ -136,7 +137,7 @@
           {/each}
         </div>
       {:else}
-        <p class="muted">Scans run from the dashboard or the command line are listed here.</p>
+        <p class="muted">{tr("Scans run from the dashboard or the command line are listed here.")}</p>
       {/if}
     </article>
   </div>

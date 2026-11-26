@@ -32,7 +32,7 @@ function queueSave() {
   store.saving = true;
   saveTimer = setTimeout(async () => {
     try {
-      await api.saveDecisions($state.snapshot(store.decisions));
+      await api.saveDecisions({ ...$state.snapshot(store.decisions), plan_id: store.plan.plan_id });
     } catch (e) {
       store.error = `Couldn't save decisions: ${e.message}`;
     } finally {

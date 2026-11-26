@@ -7,11 +7,15 @@ import contextlib
 import json
 import os
 import time
+import uuid
+from functools import wraps
+from pathlib import Path
 
 try:
     import fcntl
 except ImportError:  # Windows
     fcntl = None
+    import msvcrt
 
 
 class Busy(Exception):
@@ -34,9 +38,37 @@ def apply_lock(state_dir: str):
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as e:
                 raise Busy("another apply or undo is already running") from e
+        else:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as e:
+                raise Busy("another library operation is running") from e
         yield
     finally:
         f.close()
+
+
+def generation(state_dir: str) -> str:
+    try:
+        return (Path(state_dir) / 'library-generation').read_text()
+    except FileNotFoundError:
+        return ''
+
+
+def invalidate_plans(state_dir: str) -> None:
+    marker = Path(state_dir) / 'library-generation'
+    tmp = marker.with_suffix('.tmp')
+    tmp.write_text(uuid.uuid4().hex)
+    tmp.replace(marker)
+
+
+def scan_lock(fn):
+    @wraps(fn)
+    def locked(*args, state_dir=None, **kwargs):
+        with apply_lock(state_dir) if state_dir else contextlib.nullcontext():
+            return fn(*args, state_dir=state_dir, **kwargs)
+    return locked
 
 
 def record_history(state_dir: str, entry: dict) -> None:

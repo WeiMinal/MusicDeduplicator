@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { player, toggle, switchTo, setAutoFlip, unload } from '../lib/player.svelte.js';
   import { time } from '../lib/format.js';
   import { route } from '../lib/router.svelte.js';
@@ -21,8 +22,8 @@
 
 
 {#if !hidden}
-  <div class="bar" role="region" aria-label="Player">
-    <button class="btn primary play" onclick={toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
+  <div class="bar" role="region" aria-label={tr("Player")}>
+    <button class="btn primary play" onclick={toggle} aria-label={player.playing ? tr("Pause") : tr("Play")}>
       {#if player.playing}
         <svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1" /><rect x="9.5" y="2" width="3.5" height="12" rx="1" /></svg>
       {:else}
@@ -30,7 +31,7 @@
       {/if}
     </button>
 
-    <div class="ab" role="radiogroup" aria-label="Which copy you hear">
+    <div class="ab" role="radiogroup" aria-label={tr("Which copy you hear")}>
       <button role="radio" aria-checked={player.active === 'a'} class:on={player.active === 'a'} onclick={() => switchTo('a')}>
         <b>A</b><span>{player.labelA}</span>
       </button>
@@ -42,7 +43,7 @@
     <div class="seek">
       {#if player.status === 'loading'}
         <div class="prep" role="progressbar" aria-valuenow={Math.round(player.progress * 100)} aria-valuemin="0" aria-valuemax="100">
-          <span style:width={`${player.progress * 100}%`}></span><em>preparing both copies for A/B… {Math.round(player.progress * 100)}%</em>
+          <span style:width={`${player.progress * 100}%`}></span><em>{tr("preparing both copies for A/B… {0}%", Math.round(player.progress * 100))}</em>
         </div>
       {:else}
       <WaveSeek path={player.active === 'a' ? player.a : player.b} height={30}
@@ -51,15 +52,15 @@
       <span class="mono clock">{time(player.position)} / {time(player.duration)}</span>
     </div>
 
-    <label class="flip" title="Switch between A and B automatically">
-      <span class="eyebrow">auto A/B</span>
+    <label class="flip" title={tr("Switch between A and B automatically")}>
+      <span class="eyebrow">{tr("auto A/B")}</span>
       <select value={player.autoFlip} onchange={(e) => setAutoFlip(Number(e.currentTarget.value))}>
-        <option value={0}>off</option><option value={2}>2 s</option><option value={4}>4 s</option><option value={8}>8 s</option>
+        <option value={0}>{tr("off")}</option><option value={2}>2 s</option><option value={4}>4 s</option><option value={8}>8 s</option>
       </select>
     </label>
 
-    <button class="btn" onclick={oncompare}>Full comparison</button>
-    <button class="btn close" onclick={unload} aria-label="Close player">✕</button>
+    <button class="btn" onclick={oncompare}>{tr("Full comparison")}</button>
+    <button class="btn close" onclick={unload} aria-label={tr("Close player")}>✕</button>
     {#if player.error}<span class="err">{player.error}</span>{/if}
   </div>
 {/if}

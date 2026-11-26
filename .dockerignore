@@ -1,0 +1,11 @@
+*
+!Dockerfile
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+!src/musicdedup/
+!src/musicdedup/**/*.py
+!src/musicdedup/web/
+!src/musicdedup/web/static/
+!src/musicdedup/web/static/**

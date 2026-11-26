@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   import { store } from '../lib/store.svelte.js';
   import { startScan, stopScan, eta } from '../lib/scan.svelte.js';
 
@@ -17,7 +18,7 @@
   function fmt(sec) {
     if (!Number.isFinite(sec)) return '';
     const m = Math.round(sec / 60);
-    if (m < 1) return 'under a minute';
+    if (m < 1) return tr('under a minute');
     return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
   }
 
@@ -32,25 +33,25 @@
     <div class="scan" class:big role="status" aria-live="polite">
       <div class="line">
         <span class="dot" aria-hidden="true"></span>
-        <strong>{stageText}</strong>
+        <strong>{tr(stageText)}</strong>
         {#if s.stage === 'walking'}
-          <span class="mono">{s.done.toLocaleString()} files found</span>
+          <span class="mono">{tr("{0} files found", s.done.toLocaleString())}</span>
         {:else if s.total}
           <span class="mono">{s.done.toLocaleString()} / {s.total.toLocaleString()}</span>
         {/if}
-        {#if e}<span class="mono dim">{e.rate.toFixed(1)}/s · {fmt(e.left)} left</span>{/if}
-        <button class="btn stop" disabled={busy} onclick={() => act(stopScan)}>Stop scan</button>
+        {#if e}<span class="mono dim">{tr("{0}/s · {1} left", e.rate.toFixed(1), fmt(e.left))}</span>{/if}
+        <button class="btn stop" disabled={busy} onclick={() => act(stopScan)}>{tr("Stop scan")}</button>
       </div>
       <div class="bar"><span class:indeterminate={!s.total} style:width={s.total ? `${pct}%` : '100%'}></span></div>
-      {#if big}<p class="dim">Fingerprints are saved as they are made, so stopping loses nothing; the next scan carries on from there.</p>{/if}
+      {#if big}<p class="dim">{tr("Fingerprints are saved as they are made, so stopping loses nothing; the next scan carries on from there.")}</p>{/if}
     </div>
   {:else}
     <button class="btn rescan" class:primary={big} disabled={busy} onclick={() => act(startScan)}
-      title={`Rescan ${store.session.library.join(', ')}`}>
-      {big ? 'Start the scan' : 'Rescan'}
+      title={tr("Rescan {0}", store.session.library.join(', '))}>
+      {big ? tr("Start the scan") : tr("Rescan")}
     </button>
-    {#if s.state === 'failed'}<span class="err">Last scan failed: {s.error}</span>{/if}
-    {#if s.state === 'cancelled' && big}<span class="dim">The last scan was stopped. Start again to carry on.</span>{/if}
+    {#if s.state === 'failed'}<span class="err">{tr("Last scan failed: {0}", s.error)}</span>{/if}
+    {#if s.state === 'cancelled' && big}<span class="dim">{tr("The last scan was stopped. Start again to carry on.")}</span>{/if}
   {/if}
 {/if}
 

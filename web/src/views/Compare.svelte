@@ -1,4 +1,5 @@
 <script>
+  import { tr } from "../lib/i18n.svelte.js";
   // Two copies on one timeline: waveform A above, B mirrored below, the difference strip
   // between them. Click a waveform to hear that copy from there; A/B switching is instant
   // because both play together (see player.svelte.js).
@@ -117,28 +118,28 @@
 <article class="compare">
   <header class="head">
     <div>
-      <span class="eyebrow">track comparison</span>
-      <h1>{verdict[0]}</h1>
-      <p class="sub">{verdict[1]}</p>
+      <span class="eyebrow">{tr("track comparison")}</span>
+      <h1>{tr(verdict[0])}</h1>
+      <p class="sub">{tr(verdict[1])}</p>
     </div>
     {#if profile && profile.kind !== 'different'}
       <dl class="stats mono">
-        <div><dt>overall</dt><dd>{(profile.ber * 100).toFixed(1)}%</dd></div>
-        <div><dt>worst 2.5 s</dt><dd class:hot={profile.max_window_ber > profile.thresholds.same_max_window_ber}>{(profile.max_window_ber * 100).toFixed(1)}%</dd></div>
-        <div><dt>offset</dt><dd>{offset >= 0 ? '+' : ''}{offset.toFixed(2)} s</dd></div>
+        <div><dt>{tr("overall")}</dt><dd>{(profile.ber * 100).toFixed(1)}%</dd></div>
+        <div><dt>{tr("worst 2.5 s")}</dt><dd class:hot={profile.max_window_ber > profile.thresholds.same_max_window_ber}>{(profile.max_window_ber * 100).toFixed(1)}%</dd></div>
+        <div><dt>{tr("offset")}</dt><dd>{offset >= 0 ? '+' : ''}{offset.toFixed(2)} s</dd></div>
       </dl>
     {/if}
-    {#if onclose}<button class="btn close" onclick={onclose} aria-label="Close comparison">✕ <kbd>Esc</kbd></button>{/if}
+    {#if onclose}<button class="btn close" onclick={onclose} aria-label={tr("Close comparison")}>✕ <kbd>{tr("Esc")}</kbd></button>{/if}
   </header>
 
   {#if error}<p class="err">{error}</p>{/if}
 
   <section class="stage panel">
     <div class="toolbar">
-      <div class="zoom" role="radiogroup" aria-label="Zoom">
-        {#each [['all', 'Whole track'], ['follow', 'Follow 30 s'], ['diff', 'Around the difference']] as [k, label]}
+      <div class="zoom" role="radiogroup" aria-label={tr("Zoom")}>
+        {#each [['all', tr("Whole track")], ['follow', tr("Follow 30 s")], ['diff', tr("Around the difference")]] as [k, label]}
           <button role="radio" aria-checked={zoom === k} class:on={zoom === k} disabled={k === 'diff' && worst === null}
-            onclick={() => (zoom = k)}>{label}</button>
+            onclick={() => (zoom = k)}>{tr(label)}</button>
         {/each}
       </div>
       <span class="mono range">{time(view[0])} – {time(view[1])}</span>
@@ -149,7 +150,7 @@
         {@const t = tracks[path]}
         <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
         <div class={`lane ${key}`} class:active={player.active === key} style:height={`${LANE}px`}
-          onclick={(e) => { seek(tAt(e), key); }} title={`Click to hear ${key.toUpperCase()} from here`}>
+          onclick={(e) => { seek(tAt(e), key); }} title={tr("Click to hear {0} from here", key.toUpperCase())}>
           <span class="tag"><b>{key.toUpperCase()}</b>
             <span class="name">{t?.title || base(path)}</span>
             <Quality track={t} />
@@ -160,16 +161,16 @@
           {:else if wave?.status === 'error'}
             <span class="note">{wave.error}</span>
           {:else}
-            <span class="note">drawing waveform…</span>
+            <span class="note">{tr("drawing waveform…")}</span>
           {/if}
         </div>
         {#if key === 'a'}
           <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-          <div class="diff" onclick={(e) => seek(tAt(e))} title="Difference between A and B over time">
+          <div class="diff" onclick={(e) => seek(tAt(e))} title={tr("Difference between A and B over time")}>
             {#each cells as c}
               <span style:left={`${x(c.t)}px`} style:width={`${Math.max(1, x(c.t + c.ws) - x(c.t) - 1)}px`}
                 style:background={colour(c.v)} style:opacity={alpha(c.v)}
-                title={`${time(c.t)}: ${(c.v * 100).toFixed(0)}% different`}></span>
+                title={tr("{0}: {1}% different", time(c.t), (c.v * 100).toFixed(0))}></span>
             {/each}
           </div>
         {/if}
@@ -180,40 +181,41 @@
     </div>
 
     <div class="legend">
-      <span><i style:background="var(--keep)"></i>same</span>
-      <span><i style:background="var(--accent)"></i>slight</span>
-      <span><i style:background="var(--hot)"></i>different</span>
-      <span class="hint">Click a waveform to hear that copy from there</span>
+      <span><i style:background="var(--keep)"></i>{tr("same")}</span>
+      <span><i style:background="var(--accent)"></i>{tr("slight")}</span>
+      <span><i style:background="var(--hot)"></i>{tr("different")}</span>
+      <span class="hint">{tr("Click a waveform to hear that copy from there")}</span>
     </div>
   </section>
 
+  {#if /\.(dsf|dff)$/i.test(a) || /\.(dsf|dff)$/i.test(b)}<p class="sub">{tr("DSD audition uses a 44.1 kHz stereo PCM preview.")}</p>{/if}
   <section class="transport panel">
-    <button class="btn primary play" onclick={toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
+    <button class="btn primary play" onclick={toggle} aria-label={player.playing ? tr("Pause") : tr("Play")}>
       {#if player.playing}
         <svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1" /><rect x="9.5" y="2" width="3.5" height="12" rx="1" /></svg>
       {:else}
         <svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" /></svg>
       {/if}
     </button>
-    <div class="ab" role="radiogroup" aria-label="Which copy you hear">
+    <div class="ab" role="radiogroup" aria-label={tr("Which copy you hear")}>
       <button role="radio" aria-checked={player.active === 'a'} class:on={player.active === 'a'} onclick={() => switchTo('a')}>A</button>
       <button role="radio" aria-checked={player.active === 'b'} class:on={player.active === 'b'} onclick={() => switchTo('b')}>B</button>
     </div>
     <span class="clock mono">{time(player.position)}</span>
     {#if player.status === 'loading'}
-      <span class="prep mono">preparing A/B… {Math.round(player.progress * 100)}%</span>
+      <span class="prep mono">{tr("preparing A/B… {0}%", Math.round(player.progress * 100))}</span>
     {/if}
     <label class="opt">
-      <span class="eyebrow">auto A/B</span>
+      <span class="eyebrow">{tr("auto A/B")}</span>
       <select value={player.autoFlip} onchange={(e) => setAutoFlip(Number(e.currentTarget.value))}>
-        <option value={0}>off</option><option value={2}>every 2 s</option><option value={4}>every 4 s</option><option value={8}>every 8 s</option>
+        <option value={0}>{tr("off")}</option><option value={2}>{tr("every 2 s")}</option><option value={4}>{tr("every 4 s")}</option><option value={8}>{tr("every 8 s")}</option>
       </select>
     </label>
     {#if worst !== null && profile?.kind === 'variant'}
-      <button class="btn" onclick={jumpToDifference}>Jump to the difference</button>
-      <label class="opt check"><input type="checkbox" bind:checked={loop} /> loop it</label>
+      <button class="btn" onclick={jumpToDifference}>{tr("Jump to the difference")}</button>
+      <label class="opt check"><input type="checkbox" bind:checked={loop} /> {tr("loop it")}</label>
     {/if}
-    <span class="tip"><kbd>Space</kbd> play <kbd>A</kbd>/<kbd>B</kbd> or <kbd>X</kbd> switch instantly</span>
+    <span class="tip"><kbd>{tr("Space")}</kbd> {tr("play")} <kbd>A</kbd>/<kbd>B</kbd> {tr("or")} <kbd>X</kbd> {tr("switch instantly")}</span>
     {#if player.error}<span class="err">{player.error}</span>{/if}
   </section>
 </article>
